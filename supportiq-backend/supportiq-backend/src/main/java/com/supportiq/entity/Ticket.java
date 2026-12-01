@@ -15,6 +15,7 @@ public class Ticket {
     private String description;
     private String status;
     private String priority;
+    private String category;
 
     // Required by JPA
     public Ticket() {
@@ -22,11 +23,12 @@ public class Ticket {
 
     // Constructor for creating tickets
     public Ticket(String title, String description,
-                  String status, String priority) {
+                  String status, String priority,String category) {
         this.title = title;
         this.description = description;
         this.status = status;
         this.priority = priority;
+        this.category=category;
     }
 
     public Long getId() {
@@ -49,6 +51,11 @@ public class Ticket {
         return priority;
     }
 
+    public String getCategory() {
+        return category;
+    }
+
+
     public void setStatus(String status) {
         this.status= status;
     }
@@ -63,5 +70,10 @@ public class Ticket {
 
     public void setPriority(String priority) {
         this.priority = priority;
+    }
+
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 }

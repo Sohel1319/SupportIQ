@@ -1,9 +1,41 @@
+
 package com.supportiq.repository;
 
 import com.supportiq.entity.Ticket;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.util.List;
 
-public interface TicketRepository extends JpaRepository<Ticket,Long> {
+public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
+    // Search tickets by title (case-insensitive)
+    List<Ticket> findByTitleContainingIgnoreCase(String title);
+
+    // Filter tickets by status
+    List<Ticket> findByStatus(String status);
+
+    // Filter tickets by priority
+    List<Ticket> findByPriority(String priority);
+
+    // Filter tickets by category
+    List<Ticket> findByCategory(String category);
+
+    // Combined filtering
+
+    @Query("""
+        SELECT t FROM Ticket t
+        WHERE (:status IS NULL OR t.status = :status)
+        AND (:priority IS NULL OR t.priority = :priority)
+        AND (:category IS NULL OR t.category = :category)
+        AND LOWER(t.title) LIKE
+            LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+        """)
+    List<Ticket> filterTickets(
+            @Param("status") String status,
+            @Param("priority") String priority,
+            @Param("category") String category,
+            @Param("title") String title
+    );
 
 }
