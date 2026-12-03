@@ -14,6 +14,11 @@ function App() {
   const [submitting, setSubmitting] = useState(false)
   const [createError, setCreateError] = useState('')
 
+    // Edit ticket form state
+    const [editingTicket, setEditingTicket] = useState(null)
+    const [editSubmitting, setEditSubmitting] = useState(false)
+    const [editError, setEditError] = useState('')
+
   // Update ticket status state
   const [updatingTicketId, setUpdatingTicketId] = useState(null)
   const [statusUpdateError, setStatusUpdateError] = useState('')
@@ -66,6 +71,66 @@ function App() {
     }))
   }
 
+  // Open Edit Ticket form with existing ticket details
+  const handleEditClick = (ticket) => {
+    setEditError('')
+
+    setEditingTicket({
+      id: ticket.id,
+      title: ticket.title,
+      description: ticket.description || '',
+      priority: ticket.priority,
+      category: ticket.category,
+    })
+  }
+
+  // Update an existing ticket through the backend
+  const handleUpdateTicket = async (event) => {
+    event.preventDefault()
+    setEditError('')
+
+    if (!editingTicket.title.trim() || !editingTicket.description.trim()) {
+      setEditError('Title and description are required.')
+      return
+    }
+
+    try {
+      setEditSubmitting(true)
+
+      const response = await fetch(`/api/tickets/${editingTicket.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: editingTicket.title.trim(),
+          description: editingTicket.description.trim(),
+          priority: editingTicket.priority,
+          category: editingTicket.category,
+        }),
+      })
+
+      if (!response.ok) {
+        const message = await response.text()
+        throw new Error(message || 'Failed to update ticket.')
+      }
+
+      const updatedTicket = await response.json()
+
+      // Update the ticket in React state
+      setTickets((previous) =>
+        previous.map((ticket) =>
+          ticket.id === updatedTicket.id ? updatedTicket : ticket
+        )
+      )
+
+      setEditingTicket(null)
+    } catch (err) {
+      setEditError(err.message || 'Unable to update ticket.')
+    } finally {
+      setEditSubmitting(false)
+    }
+  }
   // Create a new ticket through the backend
   const handleCreateTicket = async (event) => {
     event.preventDefault()
@@ -288,6 +353,132 @@ function App() {
       </aside>
 
       <main className="main-content">
+
+          {/* Edit Ticket Modal */}
+          {editingTicket && (
+            <div className="modal-overlay">
+              <div className="ticket-modal">
+                <div className="modal-header">
+                  <div>
+                    <h2>Edit ticket</h2>
+                    <p>
+                      Update ticket TKT-
+                      {String(editingTicket.id).padStart(4, '0')}.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="modal-close"
+                    onClick={() => setEditingTicket(null)}
+                    aria-label="Close edit form"
+                    disabled={editSubmitting}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <form onSubmit={handleUpdateTicket}>
+                  <label>
+                    Ticket title
+                    <input
+                      name="title"
+                      value={editingTicket.title}
+                      onChange={(event) =>
+                        setEditingTicket((previous) => ({
+                          ...previous,
+                          title: event.target.value,
+                        }))
+                      }
+                      placeholder="Enter ticket title"
+                      required
+                      maxLength={150}
+                    />
+                  </label>
+
+                  <label>
+                    Description
+                    <textarea
+                      name="description"
+                      value={editingTicket.description}
+                      onChange={(event) =>
+                        setEditingTicket((previous) => ({
+                          ...previous,
+                          description: event.target.value,
+                        }))
+                      }
+                      placeholder="Describe the customer's issue"
+                      rows={4}
+                      maxLength={255}
+                      required
+                    />
+                  </label>
+
+                  <div className="form-row">
+                    <label>
+                      Priority
+                      <select
+                        value={editingTicket.priority}
+                        onChange={(event) =>
+                          setEditingTicket((previous) => ({
+                            ...previous,
+                            priority: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="HIGH">High</option>
+                        <option value="CRITICAL">Critical</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Category
+                      <select
+                        value={editingTicket.category}
+                        onChange={(event) =>
+                          setEditingTicket((previous) => ({
+                            ...previous,
+                            category: event.target.value,
+                          }))
+                        }
+                      >
+                        <option value="ACCOUNT">Account</option>
+                        <option value="BILLING">Billing</option>
+                        <option value="GENERAL">General</option>
+                        <option value="TECHNICAL">Technical</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  {editError && (
+                    <p className="form-error">{editError}</p>
+                  )}
+
+                  <div className="modal-actions">
+                    <button
+                      type="button"
+                      className="cancel-button"
+                      onClick={() => setEditingTicket(null)}
+                      disabled={editSubmitting}
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="submit"
+                      className="create-button"
+                      disabled={editSubmitting}
+                    >
+                      {editSubmitting ? 'Saving...' : 'Save changes'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
         {/* Create Ticket Modal */}
         {showCreateForm && (
           <div className="modal-overlay">
@@ -608,14 +799,25 @@ function App() {
                           </td>
 
                           <td>
-                            <button
-                              type="button"
-                              className="delete-ticket-button"
-                              onClick={() => handleDeleteTicket(ticket.id)}
-                              disabled={deletingTicketId === ticket.id}
-                            >
-                              {deletingTicketId === ticket.id ? 'Deleting...' : 'Delete'}
-                            </button>
+                            <div className="ticket-actions">
+                              <button
+                                type="button"
+                                className="edit-ticket-button"
+                                onClick={() => handleEditClick(ticket)}
+                                disabled={editSubmitting || deletingTicketId === ticket.id}
+                              >
+                                Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                className="delete-ticket-button"
+                                onClick={() => handleDeleteTicket(ticket.id)}
+                                disabled={deletingTicketId === ticket.id || editSubmitting}
+                              >
+                                {deletingTicketId === ticket.id ? 'Deleting...' : 'Delete'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
