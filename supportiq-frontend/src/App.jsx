@@ -1,121 +1,655 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+
+import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [tickets, setTickets] = useState([])
+  const [search, setSearch] = useState('')
+  const [activeFilter, setActiveFilter] = useState('ALL')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  // Create ticket form state
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [createError, setCreateError] = useState('')
+
+  // Update ticket status state
+  const [updatingTicketId, setUpdatingTicketId] = useState(null)
+  const [statusUpdateError, setStatusUpdateError] = useState('')
+
+  // Delete ticket state
+  const [deletingTicketId, setDeletingTicketId] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    priority: 'MEDIUM',
+    category: 'GENERAL',
+  })
+
+  // Fetch tickets from the Spring Boot backend
+  useEffect(() => {
+    const fetchTickets = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const response = await fetch('/api/tickets?page=0&size=100')
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to load tickets. Status: ${response.status}`
+          )
+        }
+
+        const data = await response.json()
+        setTickets(data.content)
+      } catch (err) {
+        setError(err.message || 'Something went wrong.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchTickets()
+  }, [])
+
+  // Handle form input changes
+  const handleFormChange = (event) => {
+    const { name, value } = event.target
+
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value,
+    }))
+  }
+
+  // Create a new ticket through the backend
+  const handleCreateTicket = async (event) => {
+    event.preventDefault()
+    setCreateError('')
+
+    if (!formData.title.trim() || !formData.description.trim()) {
+      setCreateError('Title and description are required.')
+      return
+    }
+
+    try {
+      setSubmitting(true)
+
+      const response = await fetch('/api/tickets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: formData.title.trim(),
+          description: formData.description.trim(),
+          priority: formData.priority,
+          category: formData.category,
+        }),
+      })
+
+      if (!response.ok) {
+        const message = await response.text()
+        throw new Error(message || 'Failed to create ticket.')
+      }
+
+      const createdTicket = await response.json()
+
+      // Add the newly created ticket to the dashboard
+      setTickets((previous) => [createdTicket, ...previous])
+
+      // Reset the form
+      setFormData({
+        title: '',
+        description: '',
+        priority: 'MEDIUM',
+        category: 'GENERAL',
+      })
+
+      setShowCreateForm(false)
+    } catch (err) {
+      setCreateError(err.message || 'Unable to create ticket.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+    // Update ticket status through the backend
+    const handleStatusChange = async (ticketId, newStatus) => {
+      setStatusUpdateError('')
+
+      try {
+        setUpdatingTicketId(ticketId)
+
+        const response = await fetch(`/api/tickets/${ticketId}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            status: newStatus,
+          }),
+        })
+
+        if (!response.ok) {
+          const message = await response.text()
+          throw new Error(message || 'Failed to update ticket status.')
+        }
+
+        // Update the ticket in React state
+        setTickets((previous) =>
+          previous.map((ticket) =>
+            ticket.id === ticketId
+              ? { ...ticket, status: newStatus }
+              : ticket
+          )
+        )
+      } catch (err) {
+        setStatusUpdateError(
+          err.message || 'Unable to update ticket status.'
+        )
+      } finally {
+        setUpdatingTicketId(null)
+      }
+    }
+
+    // Delete a ticket through the backend
+    const handleDeleteTicket = async (ticketId) => {
+      const confirmed = window.confirm(
+        `Are you sure you want to delete ticket TKT-${String(ticketId).padStart(4, '0')}? This action cannot be undone.`
+      )
+
+      if (!confirmed) {
+        return
+      }
+
+      setDeleteError('')
+
+      try {
+        setDeletingTicketId(ticketId)
+
+        const response = await fetch(`/api/tickets/${ticketId}`, {
+          method: 'DELETE',
+        })
+
+        if (!response.ok) {
+          const message = await response.text()
+          throw new Error(message || 'Failed to delete ticket.')
+        }
+
+        // Remove the deleted ticket from the dashboard
+        setTickets((previous) =>
+          previous.filter((ticket) => ticket.id !== ticketId)
+        )
+      } catch (err) {
+        setDeleteError(err.message || 'Unable to delete ticket.')
+      } finally {
+        setDeletingTicketId(null)
+      }
+    }
+  // Search and filter tickets
+  const filteredTickets = useMemo(() => {
+    return tickets.filter((ticket) => {
+      const matchesSearch =
+        `${ticket.id} ${ticket.title} ${ticket.description} ${ticket.category}`
+          .toLowerCase()
+          .includes(search.toLowerCase())
+
+      const matchesFilter =
+        activeFilter === 'ALL' || ticket.status === activeFilter
+
+      return matchesSearch && matchesFilter
+    })
+  }, [tickets, search, activeFilter])
+
+  // Dashboard statistics
+  const openCount = tickets.filter((t) => t.status === 'OPEN').length
+
+  const progressCount = tickets.filter(
+    (t) => t.status === 'IN_PROGRESS'
+  ).length
+
+  const resolvedCount = tickets.filter(
+    (t) => t.status === 'RESOLVED'
+  ).length
+
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-icon">S</div>
+          <span>
+            Support<span className="brand-light">IQ</span>
+          </span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
 
-      <div className="ticks"></div>
+        <div className="sidebar-section">
+          <p className="sidebar-label">WORKSPACE</p>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+          <button className="nav-item active">
+            <span className="nav-icon">▦</span>
+            Dashboard
+          </button>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+          <button className="nav-item">
+            <span className="nav-icon">▤</span>
+            All Tickets
+            <span className="nav-count">{tickets.length}</span>
+          </button>
+
+          <button className="nav-item">
+            <span className="nav-icon">◷</span>
+            My Tasks
+          </button>
+        </div>
+
+        <div className="sidebar-section">
+          <p className="sidebar-label">MANAGEMENT</p>
+
+          <button className="nav-item">
+            <span className="nav-icon">♙</span>
+            Customers
+          </button>
+
+          <button className="nav-item">
+            <span className="nav-icon">▥</span>
+            Reports
+          </button>
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="help-card">
+            <div className="help-icon">?</div>
+            <strong>Need help?</strong>
+            <p>Check our help center for guidance.</p>
+            <button>Visit help center →</button>
+          </div>
+
+          <div className="profile">
+            <div className="avatar">SP</div>
+            <div className="profile-info">
+              <strong>Support Admin</strong>
+              <span>Administrator</span>
+            </div>
+            <span className="profile-menu">···</span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        {/* Create Ticket Modal */}
+        {showCreateForm && (
+          <div className="modal-overlay">
+            <div className="ticket-modal">
+              <div className="modal-header">
+                <div>
+                  <h2>Create ticket</h2>
+                  <p>Add a new customer support request.</p>
+                </div>
+
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={() => setShowCreateForm(false)}
+                  aria-label="Close form"
+                >
+                  ×
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateTicket}>
+                <label>
+                  Ticket title
+                  <input
+                    name="title"
+                    value={formData.title}
+                    onChange={handleFormChange}
+                    placeholder="Enter ticket title"
+                    required
+                    maxLength={150}
+                  />
+                </label>
+
+                <label>
+                  Description
+                  <textarea
+                    name="description"
+                    value={formData.description}
+                    onChange={handleFormChange}
+                    placeholder="Describe the customer's issue"
+                    rows={4}
+                    required
+                  />
+                </label>
+
+                <div className="form-row">
+                  <label>
+                    Priority
+                    <select
+                      name="priority"
+                      value={formData.priority}
+                      onChange={handleFormChange}
+                    >
+                      <option value="LOW">Low</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="HIGH">High</option>
+                      <option value="CRITICAL">Critical</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Category
+                    <select
+                      name="category"
+                      value={formData.category}
+                      onChange={handleFormChange}
+                    >
+                      <option value="ACCOUNT">Account</option>
+                      <option value="BILLING">Billing</option>
+                      <option value="GENERAL">General</option>
+                      <option value="TECHNICAL">Technical</option>
+                    </select>
+                  </label>
+                </div>
+
+                {createError && (
+                  <p className="form-error">{createError}</p>
+                )}
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    onClick={() => setShowCreateForm(false)}
+                    disabled={submitting}
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="create-button"
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Creating...' : 'Create ticket'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        <header className="topbar">
+          <div className="breadcrumb">
+            Workspace <span>/</span> Dashboard
+          </div>
+
+          <div className="topbar-right">
+            <span className="today-label">{today}</span>
+            <button
+              className="notification-button"
+              aria-label="Notifications"
+            >
+              ♧
+            </button>
+            <div className="top-avatar">SP</div>
+          </div>
+        </header>
+
+        <div className="dashboard-content">
+          <section className="welcome-section">
+            <div>
+              <p className="eyebrow">OVERVIEW</p>
+              <h1>Good morning, Admin 👋</h1>
+              <p className="welcome-subtitle">
+                Here's what's happening with your support tickets today.
+              </p>
+            </div>
+
+            <button
+              className="create-button"
+              onClick={() => {
+                setCreateError('')
+                setShowCreateForm(true)
+              }}
+            >
+              <span>＋</span> Create ticket
+            </button>
+          </section>
+
+          <section className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Total tickets</span>
+                <span className="stat-icon blue">▤</span>
+              </div>
+              <strong className="stat-number">
+                {loading ? '...' : tickets.length}
+              </strong>
+              <p className="stat-description">All support requests</p>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Open tickets</span>
+                <span className="stat-icon orange">◷</span>
+              </div>
+              <strong className="stat-number">
+                {loading ? '...' : openCount}
+              </strong>
+              <p className="stat-description">Waiting for attention</p>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>In progress</span>
+                <span className="stat-icon purple">↻</span>
+              </div>
+              <strong className="stat-number">
+                {loading ? '...' : progressCount}
+              </strong>
+              <p className="stat-description">Currently being handled</p>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-top">
+                <span>Resolved</span>
+                <span className="stat-icon green">✓</span>
+              </div>
+              <strong className="stat-number">
+                {loading ? '...' : resolvedCount}
+              </strong>
+              <p className="stat-description">Successfully completed</p>
+            </div>
+          </section>
+
+          <section className="tickets-section">
+            <div className="tickets-heading">
+              <div>
+                <h2>Recent tickets</h2>
+                <p>
+                  Track and manage your customer support requests.
+                </p>
+              </div>
+
+              <button className="view-all-button">
+                View all tickets →
+              </button>
+            </div>
+
+            <div className="table-toolbar">
+              <div className="search-box">
+                <span>⌕</span>
+                <input
+                  type="text"
+                  placeholder="Search tickets..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+
+              <div className="filter-buttons">
+                {[
+                  'ALL',
+                  'OPEN',
+                  'IN_PROGRESS',
+                  'RESOLVED',
+                  'CLOSED',
+                ].map((filter) => (
+                  <button
+                    key={filter}
+                    className={
+                      activeFilter === filter
+                        ? 'filter-button selected'
+                        : 'filter-button'
+                    }
+                    onClick={() => setActiveFilter(filter)}
+                  >
+                    {filter === 'IN_PROGRESS'
+                      ? 'In progress'
+                      : filter.charAt(0) +
+                        filter.slice(1).toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {error && (
+              <div className="empty-state">
+                <strong>Unable to load tickets</strong>
+                <p>{error}</p>
+                <p>Check that your Spring Boot backend is running.</p>
+              </div>
+            )}
+
+            {loading && (
+              <div className="empty-state">
+                <strong>Loading tickets...</strong>
+                <p>Please wait while we connect to the backend.</p>
+              </div>
+            )}
+
+            {!loading && !error && (
+              <>
+                {deleteError && (
+                  <p className="form-error">{deleteError}</p>
+                )}
+                <div className="table-wrapper">
+                  <table className="tickets-table">
+                    <thead>
+                      <tr>
+                        <th>TICKET</th>
+                        <th>DESCRIPTION</th>
+                        <th>CATEGORY</th>
+                        <th>PRIORITY</th>
+                        <th>STATUS</th>
+                        <th>ACTION</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {filteredTickets.map((ticket) => (
+                        <tr key={ticket.id}>
+                          <td>
+                            <div className="ticket-title">
+                              {ticket.title}
+                            </div>
+                            <div className="ticket-id">
+                              TKT-{String(ticket.id).padStart(4, '0')}
+                            </div>
+                          </td>
+
+                          <td>{ticket.description || '—'}</td>
+                          <td>{ticket.category}</td>
+
+                          <td>
+                            <span
+                              className={`priority-badge ${ticket.priority.toLowerCase()}`}
+                            >
+                              <span className="priority-dot"></span>
+                              {ticket.priority}
+                            </span>
+                          </td>
+
+                          <td>
+                            <select
+                              className="status-update-select"
+                              value={ticket.status}
+                              disabled={updatingTicketId === ticket.id}
+                              onChange={(event) =>
+                                handleStatusChange(ticket.id, event.target.value)
+                              }
+                              aria-label={`Update status for ticket ${ticket.id}`}
+                            >
+                              <option value="OPEN">Open</option>
+                              <option value="IN_PROGRESS">In Progress</option>
+                              <option value="RESOLVED">Resolved</option>
+                              <option value="CLOSED">Closed</option>
+                            </select>
+
+                            {updatingTicketId === ticket.id && (
+                              <small>Updating...</small>
+                            )}
+
+                            {statusUpdateError && updatingTicketId === null && (
+                              <small className="form-error">{statusUpdateError}</small>
+                            )}
+                          </td>
+
+                          <td>
+                            <button
+                              type="button"
+                              className="delete-ticket-button"
+                              onClick={() => handleDeleteTicket(ticket.id)}
+                              disabled={deletingTicketId === ticket.id}
+                            >
+                              {deletingTicketId === ticket.id ? 'Deleting...' : 'Delete'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {filteredTickets.length === 0 && (
+                    <div className="empty-state">
+                      <span>⌕</span>
+                      <strong>No tickets found</strong>
+                      <p>
+                        Try another search term or status filter.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="table-footer">
+                  <span>
+                    Showing {filteredTickets.length} of {tickets.length} tickets
+                  </span>
+                  <span>Live backend data</span>
+                </div>
+              </>
+            )}
+          </section>
+
+          <footer className="dashboard-footer">
+            <span>© 2026 SupportIQ</span>
+            <span>Customer support, made simpler.</span>
+          </footer>
+        </div>
+      </main>
+    </div>
   )
 }
 
