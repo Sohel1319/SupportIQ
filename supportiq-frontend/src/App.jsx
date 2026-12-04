@@ -27,6 +27,9 @@ function App() {
   const [deletingTicketId, setDeletingTicketId] = useState(null)
   const [deleteError, setDeleteError] = useState('')
 
+  // Ticket details modal state
+  const [selectedTicket, setSelectedTicket] = useState(null)
+
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -69,6 +72,11 @@ function App() {
       ...previous,
       [name]: value,
     }))
+  }
+
+  // Open Ticket Details modal
+  const handleViewDetails = (ticket) => {
+    setSelectedTicket(ticket)
   }
 
   // Open Edit Ticket form with existing ticket details
@@ -353,6 +361,90 @@ function App() {
       </aside>
 
       <main className="main-content">
+
+          {/* Ticket Details Modal */}
+          {selectedTicket && (
+            <div
+              className="modal-overlay"
+              onClick={() => setSelectedTicket(null)}
+            >
+              <div
+                className="ticket-modal details-modal"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="modal-header">
+                  <div>
+                    <h2>Ticket details</h2>
+                    <p>
+                      TKT-{String(selectedTicket.id).padStart(4, '0')}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="modal-close"
+                    onClick={() => setSelectedTicket(null)}
+                    aria-label="Close ticket details"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="ticket-details-content">
+                  <div className="details-field">
+                    <span>Ticket title</span>
+                    <strong>{selectedTicket.title}</strong>
+                  </div>
+
+                  <div className="details-field">
+                    <span>Description</span>
+                    <p>
+                      {selectedTicket.description || 'No description available.'}
+                    </p>
+                  </div>
+
+                  <div className="details-grid">
+                    <div className="details-field">
+                      <span>Category</span>
+                      <strong>{selectedTicket.category}</strong>
+                    </div>
+
+                    <div className="details-field">
+                      <span>Priority</span>
+                      <strong>{selectedTicket.priority}</strong>
+                    </div>
+
+                    <div className="details-field">
+                      <span>Status</span>
+                      <strong>{selectedTicket.status?.replace('_', ' ')}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    onClick={() => setSelectedTicket(null)}
+                  >
+                    Close
+                  </button>
+
+                  <button
+                    type="button"
+                    className="create-button"
+                    onClick={() => {
+                      const ticket = selectedTicket
+                      setSelectedTicket(null)
+                      handleEditClick(ticket)
+                    }}
+                  >
+                    Edit ticket
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Edit Ticket Modal */}
           {editingTicket && (
@@ -753,12 +845,19 @@ function App() {
                       {filteredTickets.map((ticket) => (
                         <tr key={ticket.id}>
                           <td>
-                            <div className="ticket-title">
-                              {ticket.title}
-                            </div>
-                            <div className="ticket-id">
-                              TKT-{String(ticket.id).padStart(4, '0')}
-                            </div>
+                            <button
+                              type="button"
+                              className="ticket-title-button"
+                              onClick={() => handleViewDetails(ticket)}
+                            >
+                              <span className="ticket-title">
+                                {ticket.title}
+                              </span>
+
+                              <span className="ticket-id">
+                                TKT-{String(ticket.id).padStart(4, '0')}
+                              </span>
+                            </button>
                           </td>
 
                           <td>{ticket.description || '—'}</td>
