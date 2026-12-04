@@ -2,9 +2,12 @@
 package com.supportiq.repository;
 
 import com.supportiq.entity.Ticket;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
 import java.util.List;
 
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
@@ -21,8 +24,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     // Filter tickets by category
     List<Ticket> findByCategory(String category);
 
-    // Combined filtering
-
+    // Existing combined filtering
     @Query("""
         SELECT t FROM Ticket t
         WHERE (:status IS NULL OR t.status = :status)
@@ -38,4 +40,30 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             @Param("title") String title
     );
 
+    // New combined filtering with database-level pagination
+    @Query(
+            value = """
+            SELECT t FROM Ticket t
+            WHERE (:status IS NULL OR t.status = :status)
+            AND (:priority IS NULL OR t.priority = :priority)
+            AND (:category IS NULL OR t.category = :category)
+            AND LOWER(t.title) LIKE
+                LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+            """,
+            countQuery = """
+            SELECT COUNT(t) FROM Ticket t
+            WHERE (:status IS NULL OR t.status = :status)
+            AND (:priority IS NULL OR t.priority = :priority)
+            AND (:category IS NULL OR t.category = :category)
+            AND LOWER(t.title) LIKE
+                LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+            """
+    )
+    Page<Ticket> filterTickets(
+            @Param("status") String status,
+            @Param("priority") String priority,
+            @Param("category") String category,
+            @Param("title") String title,
+            Pageable pageable
+    );
 }

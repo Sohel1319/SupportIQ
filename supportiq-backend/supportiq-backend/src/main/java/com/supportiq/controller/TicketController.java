@@ -116,6 +116,60 @@ public class TicketController {
         );
     }
 
+    // Combined ticket filtering with pagination and sorting
+    @GetMapping("/filter/page")
+    public Page<Ticket> filterTicketsWithPagination(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String priority,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String title,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "desc") String direction) {
+
+        if (page < 0) {
+            throw new IllegalArgumentException(
+                    "Page number cannot be negative"
+            );
+        }
+
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 100"
+            );
+        }
+
+        if (!List.of(
+                "id", "title", "status", "priority", "category"
+        ).contains(sortBy)) {
+            throw new IllegalArgumentException(
+                    "Invalid sorting field: " + sortBy
+            );
+        }
+
+        if (!direction.equalsIgnoreCase("asc")
+                && !direction.equalsIgnoreCase("desc")) {
+            throw new IllegalArgumentException(
+                    "Invalid sorting direction. Use asc or desc"
+            );
+        }
+
+        Sort sort = direction.equalsIgnoreCase("asc")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        return ticketService.filterTickets(
+                status,
+                priority,
+                category,
+                title,
+                pageable
+        );
+    }
+
     @GetMapping("/{id}")
     public Ticket getTicketById(@PathVariable Long id) {
         return ticketService.getTicketById(id);

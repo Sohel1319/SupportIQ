@@ -7,9 +7,9 @@ import org.springframework.stereotype.Service;
 import com.supportiq.enums.TicketStatus;
 import com.supportiq.enums.TicketPriority;
 import com.supportiq.enums.TicketCategory;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
 import java.util.List;
 
 @Service
@@ -93,6 +93,23 @@ public class TicketService {
                 priority,
                 category,
                 title
+        );
+    }
+
+    // Combined filtering with pagination and sorting
+    public Page<Ticket> filterTickets(
+            String status,
+            String priority,
+            String category,
+            String title,
+            Pageable pageable) {
+
+        return ticketRepository.filterTickets(
+                status,
+                priority,
+                category,
+                title,
+                pageable
         );
     }
 
