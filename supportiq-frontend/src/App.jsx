@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 
 function App() {
@@ -9,6 +9,12 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // Server-side pagination state
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(5)
+  const [totalElements, setTotalElements] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [refreshKey, setRefreshKey] = useState(0)
   // Create ticket form state
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -37,14 +43,31 @@ function App() {
     category: 'GENERAL',
   })
 
-  // Fetch tickets from the Spring Boot backend
+  // Fetch tickets using server-side pagination, search and filters
   useEffect(() => {
     const fetchTickets = async () => {
       try {
         setLoading(true)
         setError('')
 
-        const response = await fetch('/api/tickets?page=0&size=100')
+        const params = new URLSearchParams({
+          page: String(page),
+          size: String(pageSize),
+          sortBy: 'id',
+          direction: 'desc',
+        })
+
+        if (search.trim()) {
+          params.append('title', search.trim())
+        }
+
+        if (activeFilter !== 'ALL') {
+          params.append('status', activeFilter)
+        }
+
+        const response = await fetch(
+          `/api/tickets/filter/page?${params.toString()}`
+        )
 
         if (!response.ok) {
           throw new Error(
@@ -53,7 +76,10 @@ function App() {
         }
 
         const data = await response.json()
+
         setTickets(data.content)
+        setTotalElements(data.totalElements)
+        setTotalPages(data.totalPages)
       } catch (err) {
         setError(err.message || 'Something went wrong.')
       } finally {
@@ -62,9 +88,10 @@ function App() {
     }
 
     fetchTickets()
-  }, [])
+  }, [page, pageSize, search, activeFilter, refreshKey])
 
-  // Handle form input changes
+
+// Handle form input changes
   const handleFormChange = (event) => {
     const { name, value } = event.target
 
@@ -123,14 +150,10 @@ function App() {
         throw new Error(message || 'Failed to update ticket.')
       }
 
-      const updatedTicket = await response.json()
 
-      // Update the ticket in React state
-      setTickets((previous) =>
-        previous.map((ticket) =>
-          ticket.id === updatedTicket.id ? updatedTicket : ticket
-        )
-      )
+
+      // Refresh the current page from the backend
+      setRefreshKey((previous) => previous + 1)
 
       setEditingTicket(null)
     } catch (err) {
@@ -170,10 +193,11 @@ function App() {
         throw new Error(message || 'Failed to create ticket.')
       }
 
-      const createdTicket = await response.json()
 
-      // Add the newly created ticket to the dashboard
-      setTickets((previous) => [createdTicket, ...previous])
+
+      // Return to the first page and refresh the dashboard
+      setPage(0)
+      setRefreshKey((previous) => previous + 1)
 
       // Reset the form
       setFormData({
@@ -213,14 +237,8 @@ function App() {
           throw new Error(message || 'Failed to update ticket status.')
         }
 
-        // Update the ticket in React state
-        setTickets((previous) =>
-          previous.map((ticket) =>
-            ticket.id === ticketId
-              ? { ...ticket, status: newStatus }
-              : ticket
-          )
-        )
+        // Refresh the current page from the backend
+        setRefreshKey((previous) => previous + 1)
       } catch (err) {
         setStatusUpdateError(
           err.message || 'Unable to update ticket status.'
@@ -254,32 +272,17 @@ function App() {
           throw new Error(message || 'Failed to delete ticket.')
         }
 
-        // Remove the deleted ticket from the dashboard
-        setTickets((previous) =>
-          previous.filter((ticket) => ticket.id !== ticketId)
-        )
+        // Refresh the current page from the backend
+        setRefreshKey((previous) => previous + 1)
       } catch (err) {
         setDeleteError(err.message || 'Unable to delete ticket.')
       } finally {
         setDeletingTicketId(null)
       }
     }
-  // Search and filter tickets
-  const filteredTickets = useMemo(() => {
-    return tickets.filter((ticket) => {
-      const matchesSearch =
-        `${ticket.id} ${ticket.title} ${ticket.description} ${ticket.category}`
-          .toLowerCase()
-          .includes(search.toLowerCase())
 
-      const matchesFilter =
-        activeFilter === 'ALL' || ticket.status === activeFilter
 
-      return matchesSearch && matchesFilter
-    })
-  }, [tickets, search, activeFilter])
-
-  // Dashboard statistics
+// Dashboard statistics
   const openCount = tickets.filter((t) => t.status === 'OPEN').length
 
   const progressCount = tickets.filter(
@@ -318,7 +321,7 @@ function App() {
           <button className="nav-item">
             <span className="nav-icon">▤</span>
             All Tickets
-            <span className="nav-count">{tickets.length}</span>
+            <span className="nav-count">{totalElements}</span>
           </button>
 
           <button className="nav-item">
@@ -718,42 +721,42 @@ function App() {
                 <span className="stat-icon blue">▤</span>
               </div>
               <strong className="stat-number">
-                {loading ? '...' : tickets.length}
+                {loading ? '...' : totalElements}
               </strong>
               <p className="stat-description">All support requests</p>
             </div>
 
             <div className="stat-card">
               <div className="stat-top">
-                <span>Open tickets</span>
+                <span>Open on this page</span>
                 <span className="stat-icon orange">◷</span>
               </div>
               <strong className="stat-number">
                 {loading ? '...' : openCount}
               </strong>
-              <p className="stat-description">Waiting for attention</p>
+              <p className="stat-description">On current page</p>
             </div>
 
             <div className="stat-card">
               <div className="stat-top">
-                <span>In progress</span>
+                <span>In progress on this page</span>
                 <span className="stat-icon purple">↻</span>
               </div>
               <strong className="stat-number">
                 {loading ? '...' : progressCount}
               </strong>
-              <p className="stat-description">Currently being handled</p>
+              <p className="stat-description">On current page</p>
             </div>
 
             <div className="stat-card">
               <div className="stat-top">
-                <span>Resolved</span>
+                <span>Resolved on this page</span>
                 <span className="stat-icon green">✓</span>
               </div>
               <strong className="stat-number">
                 {loading ? '...' : resolvedCount}
               </strong>
-              <p className="stat-description">Successfully completed</p>
+              <p className="stat-description">On current page</p>
             </div>
           </section>
 
@@ -778,7 +781,10 @@ function App() {
                   type="text"
                   placeholder="Search tickets..."
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    setPage(0)
+                  }}
                 />
               </div>
 
@@ -797,7 +803,10 @@ function App() {
                         ? 'filter-button selected'
                         : 'filter-button'
                     }
-                    onClick={() => setActiveFilter(filter)}
+                    onClick={() => {
+                      setActiveFilter(filter)
+                      setPage(0)
+                    }}
                   >
                     {filter === 'IN_PROGRESS'
                       ? 'In progress'
@@ -842,7 +851,7 @@ function App() {
                     </thead>
 
                     <tbody>
-                      {filteredTickets.map((ticket) => (
+                      {tickets.map((ticket) => (
                         <tr key={ticket.id}>
                           <td>
                             <button
@@ -923,7 +932,7 @@ function App() {
                     </tbody>
                   </table>
 
-                  {filteredTickets.length === 0 && (
+                  {tickets.length === 0 && (
                     <div className="empty-state">
                       <span>⌕</span>
                       <strong>No tickets found</strong>
@@ -936,9 +945,46 @@ function App() {
 
                 <div className="table-footer">
                   <span>
-                    Showing {filteredTickets.length} of {tickets.length} tickets
+                    Showing {totalElements === 0 ? 0 : page * pageSize + 1}
+                    –{page * pageSize + tickets.length} of {totalElements} matching tickets
                   </span>
-                  <span>Live backend data</span>
+
+                  <div className="pagination-controls">
+                    <label className="page-size-control">
+                      Rows:
+                      <select
+                        value={pageSize}
+                        onChange={(event) => {
+                          setPageSize(Number(event.target.value))
+                          setPage(0)
+                        }}
+                      >
+                        <option value={5}>5</option>
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                      </select>
+                    </label>
+
+                    <span className="page-indicator">
+                      Page {totalPages === 0 ? 0 : page + 1} of {totalPages}
+                    </span>
+
+                    <button
+                      className="pagination-button"
+                      disabled={page === 0 || loading}
+                      onClick={() => setPage((previous) => previous - 1)}
+                    >
+                      Previous
+                    </button>
+
+                    <button
+                      className="pagination-button"
+                      disabled={page >= totalPages - 1 || loading || totalPages === 0}
+                      onClick={() => setPage((previous) => previous + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
                 </div>
               </>
             )}

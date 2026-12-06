@@ -40,23 +40,39 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             @Param("title") String title
     );
 
-    // New combined filtering with database-level pagination
+    // Combined filtering with database-level pagination and multi-field search
     @Query(
             value = """
             SELECT t FROM Ticket t
             WHERE (:status IS NULL OR t.status = :status)
             AND (:priority IS NULL OR t.priority = :priority)
             AND (:category IS NULL OR t.category = :category)
-            AND LOWER(t.title) LIKE
-                LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+            AND (
+                LOWER(CAST(t.id AS string)) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+                OR LOWER(t.title) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+                OR LOWER(t.description) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+                OR LOWER(t.category) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+            )
             """,
             countQuery = """
             SELECT COUNT(t) FROM Ticket t
             WHERE (:status IS NULL OR t.status = :status)
             AND (:priority IS NULL OR t.priority = :priority)
             AND (:category IS NULL OR t.category = :category)
-            AND LOWER(t.title) LIKE
-                LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+            AND (
+                LOWER(CAST(t.id AS string)) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+                OR LOWER(t.title) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+                OR LOWER(t.description) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+                OR LOWER(t.category) LIKE
+                    LOWER(CONCAT('%', COALESCE(:title, ''), '%'))
+            )
             """
     )
     Page<Ticket> filterTickets(
