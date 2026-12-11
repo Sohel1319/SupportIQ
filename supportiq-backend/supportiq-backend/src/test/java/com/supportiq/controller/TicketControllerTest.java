@@ -14,25 +14,36 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @ExtendWith(MockitoExtension.class)
 class TicketControllerTest {
+
+    private static final Long USER_ID = 1L;
+    private static final String ADMIN = "ADMIN";
 
     @Mock
     private TicketService ticketService;
@@ -45,13 +56,45 @@ class TicketControllerTest {
         TicketController ticketController =
                 new TicketController(ticketService);
 
+        HandlerMethodArgumentResolver jwtResolver =
+                new HandlerMethodArgumentResolver() {
+
+                    @Override
+                    public boolean supportsParameter(
+                            MethodParameter parameter) {
+
+                        return parameter.getParameterType().equals(Jwt.class)
+                                && parameter.hasParameterAnnotation(
+                                AuthenticationPrincipal.class
+                        );
+                    }
+
+                    @Override
+                    public Object resolveArgument(
+                            MethodParameter parameter,
+                            ModelAndViewContainer mavContainer,
+                            NativeWebRequest webRequest,
+                            WebDataBinderFactory binderFactory) {
+
+                        Instant now = Instant.now();
+
+                        return Jwt.withTokenValue("test-token")
+                                .header("alg", "none")
+                                .issuedAt(now)
+                                .expiresAt(now.plusSeconds(300))
+                                .claim("userId", USER_ID)
+                                .claim("role", ADMIN)
+                                .build();
+                    }
+                };
+
         mockMvc = MockMvcBuilders
                 .standaloneSetup(ticketController)
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(jwtResolver)
                 .build();
     }
 
-    // Helper method to create sample ticket
     private Ticket sampleTicket() {
 
         return new Ticket(
@@ -72,8 +115,11 @@ class TicketControllerTest {
 
         Ticket ticket = sampleTicket();
 
-        when(ticketService.createTicket(any(Ticket.class)))
-                .thenReturn(ticket);
+        when(ticketService.createTicket(
+                any(Ticket.class),
+                eq(USER_ID),
+                eq(ADMIN)
+        )).thenReturn(ticket);
 
         String requestJson = """
                 {
@@ -94,17 +140,24 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.priority").value("HIGH"))
                 .andExpect(jsonPath("$.category").value("TECHNICAL"));
 
-        verify(ticketService).createTicket(any(Ticket.class));
+        verify(ticketService).createTicket(
+                any(Ticket.class),
+                eq(USER_ID),
+                eq(ADMIN)
+        );
     }
 
     @Test
     void createTicket_ShouldReturnBadRequest_WhenPriorityIsInvalid()
             throws Exception {
 
-        when(ticketService.createTicket(any(Ticket.class)))
-                .thenThrow(new IllegalArgumentException(
-                        "Invalid ticket priority: URGENT"
-                ));
+        when(ticketService.createTicket(
+                any(Ticket.class),
+                eq(USER_ID),
+                eq(ADMIN)
+        )).thenThrow(new IllegalArgumentException(
+                "Invalid ticket priority: URGENT"
+        ));
 
         String requestJson = """
                 {
@@ -145,8 +198,11 @@ class TicketControllerTest {
                 1
         );
 
-        when(ticketService.getAllTickets(any(Pageable.class)))
-                .thenReturn(ticketPage);
+        when(ticketService.getAllTickets(
+                eq(USER_ID),
+                eq(ADMIN),
+                any(Pageable.class)
+        )).thenReturn(ticketPage);
 
         mockMvc.perform(get("/api/tickets")
                         .param("page", "0")
@@ -160,7 +216,11 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.number").value(0));
 
-        verify(ticketService).getAllTickets(any(Pageable.class));
+        verify(ticketService).getAllTickets(
+                eq(USER_ID),
+                eq(ADMIN),
+                any(Pageable.class)
+        );
     }
 
     @Test
@@ -179,8 +239,11 @@ class TicketControllerTest {
                 11
         );
 
-        when(ticketService.getAllTickets(any(Pageable.class)))
-                .thenReturn(ticketPage);
+        when(ticketService.getAllTickets(
+                eq(USER_ID),
+                eq(ADMIN),
+                any(Pageable.class)
+        )).thenReturn(ticketPage);
 
         mockMvc.perform(get("/api/tickets")
                         .param("page", "1")
@@ -192,7 +255,11 @@ class TicketControllerTest {
         ArgumentCaptor<Pageable> captor =
                 ArgumentCaptor.forClass(Pageable.class);
 
-        verify(ticketService).getAllTickets(captor.capture());
+        verify(ticketService).getAllTickets(
+                eq(USER_ID),
+                eq(ADMIN),
+                captor.capture()
+        );
 
         Pageable actualPageable = captor.getValue();
 
@@ -273,8 +340,11 @@ class TicketControllerTest {
     void searchTickets_ShouldReturnMatchingTickets()
             throws Exception {
 
-        when(ticketService.searchTickets("login"))
-                .thenReturn(List.of(sampleTicket()));
+        when(ticketService.searchTickets(
+                "login",
+                USER_ID,
+                ADMIN
+        )).thenReturn(List.of(sampleTicket()));
 
         mockMvc.perform(get("/api/tickets/search")
                         .param("title", "login"))
@@ -283,7 +353,11 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$[0].title")
                         .value("Login issue"));
 
-        verify(ticketService).searchTickets("login");
+        verify(ticketService).searchTickets(
+                "login",
+                USER_ID,
+                ADMIN
+        );
     }
 
     // ==========================================
@@ -294,45 +368,66 @@ class TicketControllerTest {
     void filterByStatus_ShouldReturnMatchingTickets()
             throws Exception {
 
-        when(ticketService.filterByStatus("OPEN"))
-                .thenReturn(List.of(sampleTicket()));
+        when(ticketService.filterByStatus(
+                "OPEN",
+                USER_ID,
+                ADMIN
+        )).thenReturn(List.of(sampleTicket()));
 
         mockMvc.perform(get("/api/tickets/filter/status")
                         .param("status", "OPEN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
 
-        verify(ticketService).filterByStatus("OPEN");
+        verify(ticketService).filterByStatus(
+                "OPEN",
+                USER_ID,
+                ADMIN
+        );
     }
 
     @Test
     void filterByPriority_ShouldReturnMatchingTickets()
             throws Exception {
 
-        when(ticketService.filterByPriority("HIGH"))
-                .thenReturn(List.of(sampleTicket()));
+        when(ticketService.filterByPriority(
+                "HIGH",
+                USER_ID,
+                ADMIN
+        )).thenReturn(List.of(sampleTicket()));
 
         mockMvc.perform(get("/api/tickets/filter/priority")
                         .param("priority", "HIGH"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
 
-        verify(ticketService).filterByPriority("HIGH");
+        verify(ticketService).filterByPriority(
+                "HIGH",
+                USER_ID,
+                ADMIN
+        );
     }
 
     @Test
     void filterByCategory_ShouldReturnMatchingTickets()
             throws Exception {
 
-        when(ticketService.filterByCategory("TECHNICAL"))
-                .thenReturn(List.of(sampleTicket()));
+        when(ticketService.filterByCategory(
+                "TECHNICAL",
+                USER_ID,
+                ADMIN
+        )).thenReturn(List.of(sampleTicket()));
 
         mockMvc.perform(get("/api/tickets/filter/category")
                         .param("category", "TECHNICAL"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
 
-        verify(ticketService).filterByCategory("TECHNICAL");
+        verify(ticketService).filterByCategory(
+                "TECHNICAL",
+                USER_ID,
+                ADMIN
+        );
     }
 
     // ==========================================
@@ -347,7 +442,9 @@ class TicketControllerTest {
                 "OPEN",
                 "HIGH",
                 "TECHNICAL",
-                "login"
+                "login",
+                USER_ID,
+                ADMIN
         )).thenReturn(List.of(sampleTicket()));
 
         mockMvc.perform(get("/api/tickets/filter")
@@ -362,7 +459,9 @@ class TicketControllerTest {
                 "OPEN",
                 "HIGH",
                 "TECHNICAL",
-                "login"
+                "login",
+                USER_ID,
+                ADMIN
         );
     }
 
@@ -371,7 +470,12 @@ class TicketControllerTest {
             throws Exception {
 
         when(ticketService.filterTickets(
-                null, null, null, null
+                null,
+                null,
+                null,
+                null,
+                USER_ID,
+                ADMIN
         )).thenReturn(List.of(sampleTicket()));
 
         mockMvc.perform(get("/api/tickets/filter"))
@@ -379,7 +483,12 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.length()").value(1));
 
         verify(ticketService).filterTickets(
-                null, null, null, null
+                null,
+                null,
+                null,
+                null,
+                USER_ID,
+                ADMIN
         );
     }
 
@@ -391,8 +500,11 @@ class TicketControllerTest {
     void getTicketById_ShouldReturnTicket()
             throws Exception {
 
-        when(ticketService.getTicketById(1L))
-                .thenReturn(sampleTicket());
+        when(ticketService.getTicketById(
+                1L,
+                USER_ID,
+                ADMIN
+        )).thenReturn(sampleTicket());
 
         mockMvc.perform(get("/api/tickets/1"))
                 .andExpect(status().isOk())
@@ -401,17 +513,24 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.status")
                         .value("OPEN"));
 
-        verify(ticketService).getTicketById(1L);
+        verify(ticketService).getTicketById(
+                1L,
+                USER_ID,
+                ADMIN
+        );
     }
 
     @Test
     void getTicketById_ShouldReturnNotFound_WhenTicketDoesNotExist()
             throws Exception {
 
-        when(ticketService.getTicketById(99L))
-                .thenThrow(new ResourceNotFoundException(
-                        "Ticket not found with id: 99"
-                ));
+        when(ticketService.getTicketById(
+                99L,
+                USER_ID,
+                ADMIN
+        )).thenThrow(new ResourceNotFoundException(
+                "Ticket not found with id: 99"
+        ));
 
         mockMvc.perform(get("/api/tickets/99"))
                 .andExpect(status().isNotFound())
@@ -437,7 +556,9 @@ class TicketControllerTest {
 
         when(ticketService.updateTicket(
                 eq(1L),
-                any(Ticket.class)
+                any(Ticket.class),
+                eq(USER_ID),
+                eq(ADMIN)
         )).thenReturn(updatedTicket);
 
         String requestJson = """
@@ -462,7 +583,9 @@ class TicketControllerTest {
 
         verify(ticketService).updateTicket(
                 eq(1L),
-                any(Ticket.class)
+                any(Ticket.class),
+                eq(USER_ID),
+                eq(ADMIN)
         );
     }
 
@@ -472,7 +595,9 @@ class TicketControllerTest {
 
         when(ticketService.updateTicket(
                 eq(1L),
-                any(Ticket.class)
+                any(Ticket.class),
+                eq(USER_ID),
+                eq(ADMIN)
         )).thenThrow(new IllegalArgumentException(
                 "Invalid ticket priority: URGENT"
         ));
@@ -505,8 +630,12 @@ class TicketControllerTest {
         Ticket updatedTicket = sampleTicket();
         updatedTicket.setStatus("RESOLVED");
 
-        when(ticketService.updateTicketStatus(1L, "RESOLVED"))
-                .thenReturn(updatedTicket);
+        when(ticketService.updateTicketStatus(
+                1L,
+                "RESOLVED",
+                USER_ID,
+                ADMIN
+        )).thenReturn(updatedTicket);
 
         String requestJson = """
                 {
@@ -521,18 +650,26 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.status")
                         .value("RESOLVED"));
 
-        verify(ticketService)
-                .updateTicketStatus(1L, "RESOLVED");
+        verify(ticketService).updateTicketStatus(
+                1L,
+                "RESOLVED",
+                USER_ID,
+                ADMIN
+        );
     }
 
     @Test
     void updateTicketStatus_ShouldReturnBadRequest_WhenStatusIsInvalid()
             throws Exception {
 
-        when(ticketService.updateTicketStatus(1L, "PENDING"))
-                .thenThrow(new IllegalArgumentException(
-                        "Invalid ticket status: PENDING"
-                ));
+        when(ticketService.updateTicketStatus(
+                1L,
+                "PENDING",
+                USER_ID,
+                ADMIN
+        )).thenThrow(new IllegalArgumentException(
+                "Invalid ticket status: PENDING"
+        ));
 
         String requestJson = """
                 {
@@ -556,7 +693,11 @@ class TicketControllerTest {
     void deleteTicket_ShouldReturnSuccessMessage()
             throws Exception {
 
-        doNothing().when(ticketService).deleteTicket(1L);
+        doNothing().when(ticketService).deleteTicket(
+                1L,
+                USER_ID,
+                ADMIN
+        );
 
         mockMvc.perform(delete("/api/tickets/1"))
                 .andExpect(status().isOk())
@@ -564,7 +705,11 @@ class TicketControllerTest {
                         "Ticket deleted successfully"
                 ));
 
-        verify(ticketService).deleteTicket(1L);
+        verify(ticketService).deleteTicket(
+                1L,
+                USER_ID,
+                ADMIN
+        );
     }
 
     @Test
@@ -573,7 +718,11 @@ class TicketControllerTest {
 
         doThrow(new ResourceNotFoundException(
                 "Ticket not found with id: 99"
-        )).when(ticketService).deleteTicket(99L);
+        )).when(ticketService).deleteTicket(
+                99L,
+                USER_ID,
+                ADMIN
+        );
 
         mockMvc.perform(delete("/api/tickets/99"))
                 .andExpect(status().isNotFound())

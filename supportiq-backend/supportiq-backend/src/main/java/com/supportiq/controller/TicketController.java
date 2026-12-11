@@ -10,6 +10,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 import java.util.List;
 import java.util.Map;
 
@@ -23,9 +26,17 @@ public class TicketController {
         this.ticketService = ticketService;
     }
 
+    // Create a ticket
     @PostMapping
-    public Ticket createTicket(@RequestBody Ticket ticket) {
-        return ticketService.createTicket(ticket);
+    public Ticket createTicket(
+            @RequestBody Ticket ticket,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ticketService.createTicket(
+                ticket,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
     // Get all tickets with pagination and sorting
@@ -34,23 +45,21 @@ public class TicketController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "5") int size,
             @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "desc") String direction) {
+            @RequestParam(defaultValue = "desc") String direction,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        // Validate page number
         if (page < 0) {
             throw new IllegalArgumentException(
                     "Page number cannot be negative"
             );
         }
 
-        // Validate page size
         if (size < 1 || size > 100) {
             throw new IllegalArgumentException(
                     "Page size must be between 1 and 100"
             );
         }
 
-        // Validate sorting field
         if (!List.of(
                 "id", "title", "status", "priority", "category"
         ).contains(sortBy)) {
@@ -59,7 +68,6 @@ public class TicketController {
             );
         }
 
-        // Validate sorting direction
         if (!direction.equalsIgnoreCase("asc")
                 && !direction.equalsIgnoreCase("desc")) {
             throw new IllegalArgumentException(
@@ -73,31 +81,63 @@ public class TicketController {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        return ticketService.getAllTickets(pageable);
+        return ticketService.getAllTickets(
+                getUserId(jwt),
+                getRole(jwt),
+                pageable
+        );
     }
 
     // Search tickets by title
     @GetMapping("/search")
-    public List<Ticket> searchTickets(@RequestParam String title) {
-        return ticketService.searchTickets(title);
+    public List<Ticket> searchTickets(
+            @RequestParam String title,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ticketService.searchTickets(
+                title,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
     // Filter tickets by status
     @GetMapping("/filter/status")
-    public List<Ticket> filterByStatus(@RequestParam String status) {
-        return ticketService.filterByStatus(status);
+    public List<Ticket> filterByStatus(
+            @RequestParam String status,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ticketService.filterByStatus(
+                status,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
     // Filter tickets by priority
     @GetMapping("/filter/priority")
-    public List<Ticket> filterByPriority(@RequestParam String priority) {
-        return ticketService.filterByPriority(priority);
+    public List<Ticket> filterByPriority(
+            @RequestParam String priority,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ticketService.filterByPriority(
+                priority,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
     // Filter tickets by category
     @GetMapping("/filter/category")
-    public List<Ticket> filterByCategory(@RequestParam String category) {
-        return ticketService.filterByCategory(category);
+    public List<Ticket> filterByCategory(
+            @RequestParam String category,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ticketService.filterByCategory(
+                category,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
     // Combined ticket filtering
@@ -106,17 +146,20 @@ public class TicketController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) String title) {
+            @RequestParam(required = false) String title,
+            @AuthenticationPrincipal Jwt jwt) {
 
         return ticketService.filterTickets(
                 status,
                 priority,
                 category,
-                title
+                title,
+                getUserId(jwt),
+                getRole(jwt)
         );
     }
 
-    // Combined ticket filtering with pagination and sorting
+    // Combined filtering with pagination and sorting
     @GetMapping("/filter/page")
     public Page<Ticket> filterTicketsWithPagination(
             @RequestParam(required = false) String status,
@@ -126,7 +169,8 @@ public class TicketController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "5") int size,
             @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "desc") String direction) {
+            @RequestParam(defaultValue = "desc") String direction,
+            @AuthenticationPrincipal Jwt jwt) {
 
         if (page < 0) {
             throw new IllegalArgumentException(
@@ -166,38 +210,88 @@ public class TicketController {
                 priority,
                 category,
                 title,
-                pageable
+                pageable,
+                getUserId(jwt),
+                getRole(jwt)
         );
     }
 
+    // Get a ticket by ID
     @GetMapping("/{id}")
-    public Ticket getTicketById(@PathVariable Long id) {
-        return ticketService.getTicketById(id);
+    public Ticket getTicketById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ticketService.getTicketById(
+                id,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
+    // Update ticket details
     @PutMapping("/{id}")
     public Ticket updateTicket(
             @PathVariable Long id,
-            @RequestBody Ticket ticket) {
+            @RequestBody Ticket ticket,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        return ticketService.updateTicket(id, ticket);
+        return ticketService.updateTicket(
+                id,
+                ticket,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
+    // Update ticket status
     @PatchMapping("/{id}/status")
     public Ticket updateTicketStatus(
             @PathVariable Long id,
-            @RequestBody Map<String, String> request) {
+            @RequestBody Map<String, String> request,
+            @AuthenticationPrincipal Jwt jwt) {
 
         String status = request.get("status");
 
-        return ticketService.updateTicketStatus(id, status);
+        return ticketService.updateTicketStatus(
+                id,
+                status,
+                getUserId(jwt),
+                getRole(jwt)
+        );
     }
 
+    // Delete a ticket
     @DeleteMapping("/{id}")
-    public String deleteTicket(@PathVariable Long id) {
+    public String deleteTicket(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        ticketService.deleteTicket(id);
+        ticketService.deleteTicket(
+                id,
+                getUserId(jwt),
+                getRole(jwt)
+        );
 
         return "Ticket deleted successfully";
+    }
+
+    // Extract authenticated user ID from JWT
+    private Long getUserId(Jwt jwt) {
+
+        Object claim = jwt.getClaim("userId");
+
+        if (claim instanceof Number number) {
+            return number.longValue();
+        }
+
+        throw new IllegalStateException(
+                "Invalid JWT userId claim"
+        );
+    }
+
+    // Extract authenticated user role from JWT
+    private String getRole(Jwt jwt) {
+        return jwt.getClaimAsString("role");
     }
 }
